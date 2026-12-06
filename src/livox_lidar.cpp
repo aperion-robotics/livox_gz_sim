@@ -55,6 +55,10 @@
 // ray by only the rest, sqrt(angular_noise^2 - step^2 / 12), so the total stays
 // angular_noise and a coarser (cheaper) dense image costs no accuracy as long as
 // step / sqrt(12) < angular_noise (0.5 deg for the Mid-360).
+//
+// Lazy: Gazebo renders a gpu_lidar only while its topic has connections, so the
+// plugin subscribes to the dense image only while its own ROS topic has subscribers
+// (lazy_subscription.hpp); with nobody listening the sensor costs nothing.
 
 // protobuf headers first: cpplint takes any <*.h> for a C system header
 #include <gz/msgs/laserscan.pb.h>
@@ -82,6 +86,8 @@
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/point_cloud2.hpp>
 
+#include "lazy_subscription.hpp"
+
 namespace livox_gz_sim
 {
 
@@ -102,7 +108,7 @@ struct LivoxPoint
 #pragma pack(pop)
 
 class LivoxLidar : public gz::sim::System, public gz::sim::ISystemConfigure,
-  public gz::sim::ISystemReset
+  public gz::sim::ISystemReset, public gz::sim::ISystemPostUpdate
 {
 public:
   void Configure(
@@ -160,21 +166,35 @@ public:
     std::string name = name_c ? name_c->Data() : "livox";
     node_ = std::make_shared<rclcpp::Node>("livox_sim_" + name);
     auto qos = rclcpp::SensorDataQoS().keep_last(5).reliable();
+    rclcpp::PublisherBase::SharedPtr pub;
     if (xfer_format_ == 1) {
       custom_pub_ = node_->create_publisher<livox_ros_driver2::msg::CustomMsg>(topic, qos);
+      pub = custom_pub_;
     } else {
       cloud_pub_ = node_->create_publisher<sensor_msgs::msg::PointCloud2>(topic, qos);
+      pub = cloud_pub_;
     }
 
-    if (!gz_node_.Subscribe(gpu_topic, &LivoxLidar::OnScan, this)) {
-      gzerr << "livox_gz_sim::LivoxLidar: cannot subscribe to [" << gpu_topic << "]\n";
-      return;
-    }
+    lazy_.Init(
+      pub, gpu_topic, [this](gz::transport::Node & n, const std::string & t) {
+        // a new frame: a partial one is from before the sensor went idle
+        {
+          std::lock_guard<std::mutex> lock(mutex_);
+          slice_ = 0;
+        }
+        return n.Subscribe(t, &LivoxLidar::OnScan, this);
+      });
     gzmsg << "Livox lidar [" << name << "]: " << rays_.size() << " pattern rays from " << pattern
           << ", " << samples_ << " per frame in " << slices_ << " slice(s), on ROS [" << topic <<
       "] ("
           << (xfer_format_ == 1 ? "CustomMsg" : "PointCloud2") << ")"
-          << (downsample_ > 1 ? ", downsample " + std::to_string(downsample_) : "") << "\n";
+          << (downsample_ > 1 ? ", downsample " + std::to_string(downsample_) : "")
+          << ", rendered while it has subscribers\n";
+  }
+
+  void PostUpdate(const gz::sim::UpdateInfo &, const gz::sim::EntityComponentManager &) override
+  {
+    lazy_.Poll();
   }
 
   // Without this Gazebo destroys and reloads the plugin on a world reset, and the
@@ -396,12 +416,12 @@ private:
   rclcpp::Node::SharedPtr node_;
   rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr cloud_pub_;
   rclcpp::Publisher<livox_ros_driver2::msg::CustomMsg>::SharedPtr custom_pub_;
-  gz::transport::Node gz_node_;  // last: unsubscribes before the state above goes away
+  LazySubscription lazy_;  // last: unsubscribes before the state above goes away
 };
 
 }  // namespace livox_gz_sim
 
 GZ_ADD_PLUGIN(
   livox_gz_sim::LivoxLidar, gz::sim::System, livox_gz_sim::LivoxLidar::ISystemConfigure,
-  livox_gz_sim::LivoxLidar::ISystemReset)
+  livox_gz_sim::LivoxLidar::ISystemReset, livox_gz_sim::LivoxLidar::ISystemPostUpdate)
 GZ_ADD_PLUGIN_ALIAS(livox_gz_sim::LivoxLidar, "livox_gz_sim::LivoxLidar")

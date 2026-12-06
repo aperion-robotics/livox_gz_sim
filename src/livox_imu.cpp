@@ -10,7 +10,9 @@
 //   <plugin filename="livox_gz_sim" name="livox_gz_sim::LivoxImu">
 //     <topic>livox/imu</topic>  <frame_id>livox_frame</frame_id>
 //   </plugin>
-// Rate and noise come from the imu sensor itself.
+// Rate and noise come from the imu sensor itself. Lazy, like the lidar: Gazebo
+// computes an imu only while its topic has connections, so the plugin subscribes to
+// it only while its own ROS topic has subscribers (lazy_subscription.hpp).
 
 // protobuf headers first: cpplint takes any <*.h> for a C system header
 #include <gz/msgs/imu.pb.h>
@@ -29,13 +31,15 @@
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/imu.hpp>
 
+#include "lazy_subscription.hpp"
+
 namespace livox_gz_sim
 {
 
 constexpr double kGravity = 9.80665;  // m/s^2 per g
 
 class LivoxImu : public gz::sim::System, public gz::sim::ISystemConfigure,
-  public gz::sim::ISystemReset
+  public gz::sim::ISystemReset, public gz::sim::ISystemPostUpdate
 {
 public:
   void Configure(
@@ -69,11 +73,17 @@ public:
       topic,
       rclcpp::SensorDataQoS().keep_last(50).reliable());
 
-    if (!gz_node_.Subscribe(gz_topic, &LivoxImu::OnImu, this)) {
-      gzerr << "livox_gz_sim::LivoxImu: cannot subscribe to [" << gz_topic << "]\n";
-      return;
-    }
-    gzmsg << "Livox IMU [" << name << "]: on ROS [" << topic << "] in [" << frame_id_ << "]\n";
+    lazy_.Init(
+      pub_, gz_topic, [this](gz::transport::Node & n, const std::string & t) {
+        return n.Subscribe(t, &LivoxImu::OnImu, this);
+      });
+    gzmsg << "Livox IMU [" << name << "]: on ROS [" << topic << "] in [" << frame_id_ <<
+      "], computed while it has subscribers\n";
+  }
+
+  void PostUpdate(const gz::sim::UpdateInfo &, const gz::sim::EntityComponentManager &) override
+  {
+    lazy_.Poll();
   }
 
   // nothing to reset, but without this Gazebo destroys and reloads the plugin on a
@@ -100,12 +110,12 @@ private:
   std::string frame_id_;
   rclcpp::Node::SharedPtr node_;
   rclcpp::Publisher<sensor_msgs::msg::Imu>::SharedPtr pub_;
-  gz::transport::Node gz_node_;  // last: unsubscribes before the state above goes away
+  LazySubscription lazy_;  // last: unsubscribes before the state above goes away
 };
 
 }  // namespace livox_gz_sim
 
 GZ_ADD_PLUGIN(
   livox_gz_sim::LivoxImu, gz::sim::System, livox_gz_sim::LivoxImu::ISystemConfigure,
-  livox_gz_sim::LivoxImu::ISystemReset)
+  livox_gz_sim::LivoxImu::ISystemReset, livox_gz_sim::LivoxImu::ISystemPostUpdate)
 GZ_ADD_PLUGIN_ALIAS(livox_gz_sim::LivoxImu, "livox_gz_sim::LivoxImu")

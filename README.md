@@ -1,9 +1,12 @@
 # livox_gz_sim
 
-Livox lidars for **Gazebo Sim (Harmonic) and ROS 2 Jazzy**: the real non-repetitive scan
+Livox lidars for **Gazebo Sim (Jetty) and ROS 2 Lyrical**: the real non-repetitive scan
 pattern, realistic timing and noise, and output that matches what
 [`livox_ros_driver2`](https://github.com/Livox-SDK/livox_ros_driver2) publishes. The same
 LIO / SLAM stack (e.g. FAST-LIO) can run in simulation and on the robot.
+
+> This is the `lyrical` branch. For ROS 2 Jazzy and Gazebo Harmonic use `main`
+> (upstream: [mathaimp/livox_gz_sim](https://github.com/mathaimp/livox_gz_sim)).
 
 ![FAST-LIO mapping the Gazebo Depot with a simulated HAP](docs/hap_fastlio.webp)
 
@@ -41,7 +44,7 @@ the 47 m drive the odometry stays within 0.2 m of ground truth.*
 
 ## Requirements
 
-- ROS 2 Jazzy and Gazebo Harmonic (gz-sim 8), via the `ros_gz` / `gz_*_vendor` packages
+- ROS 2 Lyrical and Gazebo Jetty (gz-sim 10), via the `ros_gz` / `gz_*_vendor` packages
 - `livox_ros_driver2` (for its message types; the driver itself does not run)
 - A GPU with OpenGL: the lidar is rendered by Gazebo's `gpu_lidar`
 
@@ -51,14 +54,15 @@ Clone into the `src/` of a colcon workspace and build as usual:
 
 ```bash
 mkdir -p ~/lidar_ws/src && cd ~/lidar_ws/src
-git clone https://github.com/mathaimp/livox_gz_sim.git
+git clone -b lyrical https://github.com/aperion-robotics/livox_gz_sim.git
 cd ~/lidar_ws && colcon build --symlink-install --packages-select livox_gz_sim
 source install/setup.bash
 ```
 
-The repo also carries a [pixi](https://pixi.sh) environment (`pixi.toml`, robostack-jazzy)
-with everything needed; from `src/livox_gz_sim`, `pixi run build` builds the package into
-the workspace.
+The repo also carries a [pixi](https://pixi.sh) environment (`pixi.toml`), but it is still
+robostack-jazzy and only builds `main`: this branch finds Gazebo by its unversioned CMake
+package names (`gz-sim`, not `gz-sim8`), which Harmonic does not provide. Build it against a
+Lyrical install (`source /opt/ros/lyrical/setup.bash`) as above.
 
 Sourcing the workspace puts the plugins on `GZ_SIM_SYSTEM_PLUGIN_PATH` (environment hook).
 
@@ -187,8 +191,12 @@ Mid-360, 0.34° for the HAP).
 
 The cost is rendering, about proportional to `slices × publish_freq × FOV / resolution²`.
 With the defaults the demo runs at 2.7× (Mid-360) and 3.5× (HAP) real time on an RTX 3050
-laptop. Lower `slices` or a coarser `resolution` trade realism for speed; `downsample`
-reduces the number of points.
+laptop (measured on Jazzy / Harmonic). Lower `slices` or a coarser `resolution` trade
+realism for speed; `downsample` reduces the number of points.
+
+The plugins are lazy, as a plain `gpu_lidar` is: the lidar is rendered (and the IMU
+computed) only while its ROS topic has a subscriber, so a sensor nobody listens to costs
+nothing.
 
 ## FAST-LIO
 
