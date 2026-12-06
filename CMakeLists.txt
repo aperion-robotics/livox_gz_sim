@@ -14,9 +14,10 @@ find_package(livox_ros_driver2 REQUIRED)
 find_package(gz_sim_vendor REQUIRED)
 find_package(gz_transport_vendor REQUIRED)
 find_package(gz_msgs_vendor REQUIRED)
-find_package(gz-sim8 REQUIRED)
-find_package(gz-transport13 REQUIRED)
-find_package(gz-msgs10 REQUIRED)
+# unversioned package names, as the Lyrical (Jetty) vendor packages export them
+find_package(gz-sim REQUIRED)
+find_package(gz-transport REQUIRED)
+find_package(gz-msgs REQUIRED)
 
 # the Livox lidar and IMU Gazebo systems; found by Gazebo through GZ_SIM_SYSTEM_PLUGIN_PATH (hooks/)
 add_library(${PROJECT_NAME} SHARED src/livox_lidar.cpp src/livox_imu.cpp)
@@ -26,9 +27,9 @@ target_link_libraries(${PROJECT_NAME}
   rclcpp::rclcpp
   ${sensor_msgs_TARGETS}
   ${livox_ros_driver2_TARGETS}
-  gz-sim8::gz-sim8
-  gz-transport13::gz-transport13
-  gz-msgs10::gz-msgs10)
+  gz-sim::gz-sim
+  gz-transport::gz-transport
+  gz-msgs::gz-msgs)
 install(TARGETS ${PROJECT_NAME} LIBRARY DESTINATION lib)
 
 ament_environment_hooks(

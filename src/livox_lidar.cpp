@@ -71,7 +71,7 @@
 #include <string>
 #include <vector>
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
+#include <ament_index_cpp/get_package_share_path.hpp>
 #include <gz/common/Console.hh>
 #include <gz/plugin/Register.hh>
 #include <gz/sim/System.hh>
@@ -146,15 +146,15 @@ public:
     }
 
     if (!std::filesystem::path(pattern).is_absolute()) {
-      pattern = ament_index_cpp::get_package_share_directory("livox_gz_sim") + "/scan_patterns/" +
-        pattern;
+      pattern = (ament_index_cpp::get_package_share_path("livox_gz_sim") / "scan_patterns" /
+        pattern).string();
     }
     if (!LoadPattern(pattern)) {
       return;
     }
 
     if (!rclcpp::ok()) {
-      rclcpp::init(0, nullptr);
+      rclcpp::init(0, nullptr, rclcpp::InitOptions(), rclcpp::SignalHandlerOptions::None);  // gz handles signals
     }
     auto name_c = ecm.Component<gz::sim::components::Name>(entity);
     std::string name = name_c ? name_c->Data() : "livox";

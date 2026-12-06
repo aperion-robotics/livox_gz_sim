@@ -60,7 +60,7 @@ public:
     }
 
     if (!rclcpp::ok()) {
-      rclcpp::init(0, nullptr);
+      rclcpp::init(0, nullptr, rclcpp::InitOptions(), rclcpp::SignalHandlerOptions::None);  // gz handles signals
     }
     auto name_c = ecm.Component<gz::sim::components::Name>(entity);
     std::string name = name_c ? name_c->Data() : "livox_imu";
