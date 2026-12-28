@@ -161,3 +161,34 @@ def test_noise_overrides():
     assert got == pytest.approx(dict(range_noise=0.05, range_noise_near=0.03,
                                      angular_noise=0.3, false_alarm_rate=1e-3))
     assert all(v == 0 for v in noise_params(noise='false', range_noise=0.05).values())
+
+
+NAMESPACED = """<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="r">
+  <xacro:include filename="$(find livox_gz_sim)/urdf/{model}.xacro"/>
+  <link name="base_link"/>
+  <xacro:{model} parent="base_link" namespace="{ns}">
+    <origin xyz="0 0 0"/>
+  </xacro:{model}>
+</robot>
+"""
+
+
+@pytest.mark.parametrize('model, kinds', [
+    ('mid360', {'gpu_lidar': ('dense_scan', 'livox/lidar'), 'imu': ('imu_raw', 'livox/imu')}),
+    ('hap', {'gpu_lidar': ('dense_scan', 'livox/lidar')}),
+])
+@pytest.mark.parametrize('ns, gz_prefix, plugin_ns', [
+    ('', '', None),
+    ('/', '', None),
+    ('ar001', '/ar001/', 'ar001'),
+    ('/ar001/', '/ar001/', 'ar001'),
+])
+def test_namespace(tmp_path, model, kinds, ns, gz_prefix, plugin_ns):
+    path = tmp_path / 'robot.xacro'
+    path.write_text(NAMESPACED.format(model=model, ns=ns))
+    robot = ET.fromstring(xacro.process_file(str(path)).toxml())
+    for kind, (gz_topic, ros_topic) in kinds.items():
+        found = sensor(robot, kind)
+        assert found.find('topic').text == f'{gz_prefix}livox/{gz_topic}'
+        assert found.find('plugin/topic').text == ros_topic  # the plugin's node adds the namespace
+        assert found.find('plugin/namespace').text == plugin_ns

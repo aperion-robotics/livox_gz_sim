@@ -27,6 +27,7 @@
 //     <slices>1</slices>                 images per frame (gpu_lidar rate = slices x frame rate)
 //     <line_count>4</line_count>         laser lines (line = pattern index % line_count)
 //     <topic>livox/lidar</topic>  <frame_id>livox_frame</frame_id>
+//     <namespace></namespace>            of the ROS node, so also of a relative <topic>
 //     <xfer_format>0</xfer_format>       as the driver: 0 PointCloud2, 1 CustomMsg
 //     <range_noise>0.02</range_noise>    m, 1 sigma, gaussian; at far_dist and beyond
 //     <range_noise_near>0.03</range_noise_near>  m, 1 sigma at near_dist and closer, linear between
@@ -138,6 +139,7 @@ public:
       range_exp_ = std::log(range_80 / range_10) / std::log(8.0);
     }
     std::string topic = get("topic", std::string("livox/lidar"));
+    std::string ns = get("namespace", std::string());
 
     // the gpu_lidar's own gz topic carries the dense image
     auto sensor = ecm.Component<gz::sim::components::GpuLidar>(entity);
@@ -164,7 +166,7 @@ public:
     }
     auto name_c = ecm.Component<gz::sim::components::Name>(entity);
     std::string name = name_c ? name_c->Data() : "livox";
-    node_ = std::make_shared<rclcpp::Node>("livox_sim_" + name);
+    node_ = std::make_shared<rclcpp::Node>("livox_sim_" + name, ns);
     auto qos = rclcpp::SensorDataQoS().keep_last(5).reliable();
     rclcpp::PublisherBase::SharedPtr pub;
     if (xfer_format_ == 1) {
@@ -185,8 +187,8 @@ public:
         return n.Subscribe(t, &LivoxLidar::OnScan, this);
       });
     gzmsg << "Livox lidar [" << name << "]: " << rays_.size() << " pattern rays from " << pattern
-          << ", " << samples_ << " per frame in " << slices_ << " slice(s), on ROS [" << topic <<
-      "] ("
+          << ", " << samples_ << " per frame in " << slices_ << " slice(s), on ROS ["
+          << pub->get_topic_name() << "] ("
           << (xfer_format_ == 1 ? "CustomMsg" : "PointCloud2") << ")"
           << (downsample_ > 1 ? ", downsample " + std::to_string(downsample_) : "")
           << ", rendered while it has subscribers\n";
