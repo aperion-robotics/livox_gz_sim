@@ -120,6 +120,7 @@ The `origin` places the **centre of the sensor's bottom face**. Each macro creat
 | Macro argument | Default | |
 |---|---|---|
 | `name` | `livox` | prefix of the links, sensors and gz topics |
+| `namespace` | empty (global) | ROS namespace of the robot, for all topics and the ROS nodes; slashes around it are ignored |
 | `topic` | `livox/lidar` | ROS topic of the cloud |
 | `imu_topic` (Mid-360) | `livox/imu` | ROS topic of the IMU |
 | `xfer_format` | `0` | 0 PointCloud2, 1 CustomMsg |
@@ -129,6 +130,11 @@ The `origin` places the **centre of the sensor's bottom face**. Each macro creat
 | `downsample` | `1` | keep every n-th ray, to save CPU |
 | `noise` | `true` | `false` turns all sensor noise off (range, angular, false alarms) |
 | `range_noise`, `range_noise_near`, `angular_noise`, `false_alarm_rate` | Mid-360: 0.02 m, 0.03 m, 0.15°, 1e-4; HAP: 0.02 m, 0, 0.1°, 0 | override a datasheet value (empty: the default); `range_noise_near` is the sigma at 0.2 m, falling to `range_noise` at 10 m |
+
+Several robots can use the same `name`: give each its own `namespace`. With
+`namespace="ar001"` the topics are `/ar001/livox/lidar` and `/ar001/livox/imu`, and the
+internal gz topics and the plugins' ROS nodes are in `/ar001` too. An absolute `topic` or
+`imu_topic` (leading `/`) ignores it, as usual in ROS.
 
 The world needs the sensor systems, and Gazebo must find the meshes:
 

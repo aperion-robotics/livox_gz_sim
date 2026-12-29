@@ -9,6 +9,7 @@
 // Attach inside an imu <sensor> placed at the IMU's position (see urdf/mid360.xacro):
 //   <plugin filename="livox_gz_sim" name="livox_gz_sim::LivoxImu">
 //     <topic>livox/imu</topic>  <frame_id>livox_frame</frame_id>
+//     <namespace></namespace>            of the ROS node, so also of a relative <topic>
 //   </plugin>
 // Rate and noise come from the imu sensor itself. Lazy, like the lidar: Gazebo
 // computes an imu only while its topic has connections, so the plugin subscribes to
@@ -51,6 +52,7 @@ public:
     };
     frame_id_ = get("frame_id", std::string("livox_frame"));
     std::string topic = get("topic", std::string("livox/imu"));
+    std::string ns = get("namespace", std::string());
 
     auto sensor = ecm.Component<gz::sim::components::Imu>(entity);
     if (!sensor) {
@@ -68,7 +70,7 @@ public:
     }
     auto name_c = ecm.Component<gz::sim::components::Name>(entity);
     std::string name = name_c ? name_c->Data() : "livox_imu";
-    node_ = std::make_shared<rclcpp::Node>("livox_sim_" + name);
+    node_ = std::make_shared<rclcpp::Node>("livox_sim_" + name, ns);
     pub_ = node_->create_publisher<sensor_msgs::msg::Imu>(
       topic,
       rclcpp::SensorDataQoS().keep_last(50).reliable());
@@ -77,8 +79,8 @@ public:
       pub_, gz_topic, [this](gz::transport::Node & n, const std::string & t) {
         return n.Subscribe(t, &LivoxImu::OnImu, this);
       });
-    gzmsg << "Livox IMU [" << name << "]: on ROS [" << topic << "] in [" << frame_id_ <<
-      "], computed while it has subscribers\n";
+    gzmsg << "Livox IMU [" << name << "]: on ROS [" << pub_->get_topic_name() <<
+      "] in [" << frame_id_ << "], computed while it has subscribers\n";
   }
 
   void PostUpdate(const gz::sim::UpdateInfo &, const gz::sim::EntityComponentManager &) override
